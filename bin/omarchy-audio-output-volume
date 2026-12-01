@@ -89,7 +89,7 @@ emit_osd() {
 read_pending() {
   local value
 
-  read -r value <"$pending_file" 2>/dev/null || true
+  [[ -f $pending_file ]] && read -r value <"$pending_file" || true
   if [[ $value =~ ^-?(0|[1-9][0-9]*)$ ]]; then
     echo "$value"
   else
@@ -127,7 +127,8 @@ elif [[ $action =~ ^[+-][0-9]+$ ]]; then
   applying=false
   flock "$pending_fd"
   pending=$(read_pending)
-  printf '%s\n' $((pending + action)) >"$pending_file"
+  delta=$(( ${action:0:1}10#${action:1} ))
+  printf '%s\n' $((pending + delta)) >"$pending_file"
   flock -n "$apply_fd" && applying=true
   flock -u "$pending_fd"
 

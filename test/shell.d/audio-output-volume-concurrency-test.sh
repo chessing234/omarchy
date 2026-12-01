@@ -13,6 +13,8 @@ trap 'rm -rf "$test_dir"' EXIT
 mkdir -p "$test_dir/bin" "$test_dir/runtime"
 call_log="$test_dir/calls"
 export AUDIO_VOLUME_CALL_LOG="$call_log"
+export AUDIO_TEST_DIR="$test_dir"
+printf '50\n' >"$test_dir/volume"
 
 cat >"$test_dir/bin/omarchy-audio-output-sink" <<'SH'
 #!/bin/bash
@@ -26,7 +28,15 @@ printf 'pactl %s\n' "$*" >>"$AUDIO_VOLUME_CALL_LOG"
 
 case "$1" in
 get-sink-volume)
-  printf '%s\n' 'Volume: front-left: 32768 / 50% / -18.06 dB'
+  if [[ -e $AUDIO_TEST_DIR/pause-read ]]; then
+    rm "$AUDIO_TEST_DIR/pause-read"
+    echo ready >"$AUDIO_TEST_DIR/ready"
+    read -r -t 10 <"$AUDIO_TEST_DIR/resume" || exit 1
+  fi
+  printf 'Volume: front-left: %s%%\n' "$(<"$AUDIO_TEST_DIR/volume")"
+  ;;
+set-sink-volume)
+  printf '%s\n' "${3%\%}" >"$AUDIO_TEST_DIR/volume"
   ;;
 get-sink-mute)
   printf '%s\n' 'Mute: no'
@@ -41,22 +51,29 @@ SH
 
 chmod +x "$test_dir/bin/omarchy-audio-output-sink" "$test_dir/bin/pactl" "$test_dir/bin/omarchy-osd"
 
-PATH="$test_dir/bin:$PATH" XDG_RUNTIME_DIR="$test_dir/runtime" "$ROOT/bin/omarchy-audio-output-volume" raise
+export PATH="$test_dir/bin:$PATH" XDG_RUNTIME_DIR="$test_dir/runtime"
+volume="$ROOT/bin/omarchy-audio-output-volume"
 
-grep -Fx 'pactl set-sink-volume test_sink 55%' "$call_log" >/dev/null || fail "volume raise sets the expected level"
-grep -Fx 'osd -i volume-high -p 50' "$call_log" >/dev/null || fail "volume raise shows the OSD"
-pass "volume raise updates the sink and shows the OSD"
+# Pause the first read while the apply lock is held, then send another key press.
+mkfifo "$test_dir/ready" "$test_dir/resume"
+exec {ready_fd}<>"$test_dir/ready" {resume_fd}<>"$test_dir/resume"
+touch "$test_dir/pause-read"
+timeout -k 2 30 "$volume" raise &
+first_pid=$!
+read -r -t 10 -u "$ready_fd" || fail "first adjustment reaches the audio client"
 
 : >"$call_log"
-exec {volume_lock_fd}>"$test_dir/runtime/omarchy-audio-output-volume.lock"
-flock -n "$volume_lock_fd" || fail "test holds the volume lock"
+timeout 10 "$volume" raise || fail "a second key press queues without blocking"
+if grep -Eq '^(pactl|osd) ' "$call_log"; then
+  fail "a queued adjustment leaves volume control to the active process"
+fi
 
-PATH="$test_dir/bin:$PATH" XDG_RUNTIME_DIR="$test_dir/runtime" "$ROOT/bin/omarchy-audio-output-volume" raise
-
-[[ ! -s $call_log ]] || fail "overlapping volume events exit before opening audio clients"
-pass "overlapping volume events exit before opening audio clients"
-
-PATH="$test_dir/bin:$PATH" XDG_RUNTIME_DIR="$test_dir/runtime" "$ROOT/bin/omarchy-audio-output-volume" mute-toggle
-
-grep -Fx 'pactl set-sink-mute test_sink toggle' "$call_log" >/dev/null || fail "mute remains responsive during a volume adjustment"
+timeout 10 "$volume" mute-toggle || fail "mute remains responsive during a volume adjustment"
+grep -Fx 'pactl set-sink-mute test_sink toggle' "$call_log" >/dev/null || fail "mute toggles during an adjustment"
 pass "mute remains responsive during a volume adjustment"
+
+echo resume >&"$resume_fd"
+wait "$first_pid" || fail "first adjustment finishes after both key presses"
+[[ $(<"$test_dir/volume") == 60 ]] || fail "both volume key presses take effect"
+grep -Fx 'osd -i volume-high -p 60' "$call_log" >/dev/null || fail "OSD shows the final volume"
+pass "overlapping volume key presses both take effect"

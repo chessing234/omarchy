@@ -13,7 +13,7 @@ cleanup() {
 trap cleanup EXIT
 
 export TEST_DATA="$test_home/data"
-mkdir -p "$TEST_DATA"
+mkdir -p "$TEST_DATA" "$test_home/runtime"
 
 # Mock omarchy-audio-output-sink
 cat >"$test_bin/omarchy-audio-output-sink" <<'EOF'
@@ -147,6 +147,8 @@ pass "relative raise, lower, +N, and -N adjust volume"
 reset_state
 run_volume +08
 [[ $(tail -n 1 "$TEST_DATA/volume") == "58" ]] || fail "+08 steps volume by decimal 8"
+run_volume -09
+[[ $(tail -n 1 "$TEST_DATA/volume") == "49" ]] || fail "-09 steps volume down by decimal 9"
 pass "relative step handles leading zeros"
 
 # 8. Relative limits
