@@ -111,6 +111,15 @@ calls() {
   cat "$CALLS"
 }
 
+
+(
+  omarchy-audio-output-sink() { echo speakers; }
+  pactl() { if [[ $1 == "get-sink-volume" ]]; then echo "Volume: mono: 32768 / 50% / -18 dB"; fi; }
+  omarchy-osd() { echo "$4"; }
+  export -f omarchy-audio-output-sink pactl omarchy-osd
+  [[ $(bash "$ROOT/bin/omarchy-audio-output-volume" +010) == "60" ]] ||
+    fail "zero-padded volume steps use decimal"
+)
 # --- pactl output is parsed in the C locale, whatever the caller's ---
 
 : >"$CALLS"
