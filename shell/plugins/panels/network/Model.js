@@ -166,7 +166,9 @@ function decodeIwSsid(value) {
         encoded += byte < 32 || byte === 127 ? encodeURIComponent(raw.substring(i, i + 4)) : "%" + hex
         i += 3
       } else {
-        encoded += encodeURIComponent(raw[i])
+        var character = String.fromCodePoint(raw.codePointAt(i))
+        encoded += encodeURIComponent(character)
+        i += character.length - 1
       }
     }
 
