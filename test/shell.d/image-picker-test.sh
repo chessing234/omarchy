@@ -4,6 +4,21 @@ set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
+(
+  dir=$(mktemp -d)
+  trap 'rm -rf "$dir"' EXIT
+  touch "$dir/in.png"
+  magick() {
+    if [[ ${!#} == "info:" ]]; then echo "1 1"; return; fi
+    printf '%s\n' "$@" >"$dir/args"
+    printf 'P1\n1 1\n1\n'
+  }
+  export -f magick
+  export dir
+  bash "$ROOT/bin/omarchy-transcode-ascii" "$dir/in.png" "$dir/out" --width 010 --height 010 >/dev/null
+  grep -qx '20x40' "$dir/args" || fail "braille dimensions use decimal columns and rows"
+)
+
 run_node_test <<'JS'
 const fs = require('fs')
 const picker = requireFromRoot('shell/plugins/image-picker/ImagePickerModel.js')
