@@ -4,6 +4,15 @@ set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
+(
+  pkill() { :; }
+  setsid() { :; }
+  export -f pkill setsid
+  if bash "$ROOT/bin/omarchy-restart-app" "" 2>/dev/null; then
+    fail "restart-app rejects an empty application name"
+  fi
+)
+
 export OMARCHY_PATH="$ROOT"
 
 if "$ROOT/bin/omarchy-cmd-present" -p; then
