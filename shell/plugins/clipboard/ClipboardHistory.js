@@ -153,8 +153,10 @@ function filePaths(entry) {
 }
 
 function fileName(path) {
-  var parts = String(path || "").split("/")
-  return parts.length > 0 ? parts[parts.length - 1] : String(path || "")
+  var value = String(path || "").replace(/\/+$/, "")
+  if (!value && path) return "/"
+  var parts = value.split("/")
+  return parts[parts.length - 1]
 }
 
 function isImagePath(path) {

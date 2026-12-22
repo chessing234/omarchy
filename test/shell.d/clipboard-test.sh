@@ -7,6 +7,8 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 run_node_test <<'JS'
 const clipboard = requireFromRoot('shell/plugins/clipboard/ClipboardHistory.js')
 
+
+assertEqual(clipboard.fileEntryText({ type: 'text', text: 'file:///home/user/My%20Docs/' }), 'My Docs', 'clipboard labels directory URIs with trailing slashes')
 assertDeepEqual(
   clipboard.normalizeEntry('hello'),
   { type: 'text', text: 'hello' },
