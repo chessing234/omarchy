@@ -4,6 +4,16 @@ set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
+(
+  stub=$(mktemp -d)
+  trap 'rm -rf "$stub"' EXIT
+  printf '#!/bin/bash\nexit 0\n' >"$stub/omarchy-launch-or-focus"
+  chmod +x "$stub/omarchy-launch-or-focus"
+  if PATH="$stub:$PATH" bash "$ROOT/bin/omarchy-launch-or-focus-webapp" Calendar 2>/dev/null; then
+    fail "web app focus requires a URL"
+  fi
+)
+
 # A window opened by an agent's command doesn't inherit the agent's colorless,
 # pagerless environment, and one opened by the user keeps what they set.
 
