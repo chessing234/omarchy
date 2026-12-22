@@ -9,6 +9,10 @@ const fs = require('fs')
 const network = requireFromRoot('shell/plugins/panels/network/Model.js')
 const panelSource = fs.readFileSync(root + '/shell/plugins/panels/network/Panel.qml', 'utf8')
 
+
+const wifiQr = requireFromRoot('shell/plugins/panels/wifiqr/Model.js')
+assertEqual(wifiQr.parseQrOutput('01\n\n10\n').matrix.size, 0, 'QR output rejects blank interior rows')
+assertEqual(wifiQr.parseQrOutput('01\r\n10\r\n').matrix.size, 2, 'QR output allows a final line ending')
 // scannerEnabled lives on a shared WifiDevice with no reference counting, so
 // the panel has to own what it enabled. Run the helper's own JavaScript against
 // stand-in devices: the two invariants it carries are that a closed panel never

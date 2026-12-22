@@ -3,7 +3,7 @@
 // contain tabs. A malformed matrix returns empty rather than rendering a
 // code that cannot scan.
 function parseQrOutput(raw) {
-  var lines = String(raw || "").trim().split(/\r?\n/).filter(function(line) { return line !== "" })
+  var lines = String(raw || "").replace(/^[\r\n]+|[\r\n]+$/g, "").split(/\r?\n/)
   var meta = { iface: "", security: "", ssid: "" }
 
   if (lines.length > 0 && lines[0].indexOf("meta\t") === 0) {
