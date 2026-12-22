@@ -4,6 +4,21 @@ set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
+(
+  HOME=$(mktemp -d)
+  trap 'rm -rf "$HOME"' EXIT
+  apps="$HOME/.local/share/applications"
+  mkdir -p "$apps"
+  omarchy-cmd-present() { return 1; }
+  export -f omarchy-cmd-present
+  for kind in webapp tui; do
+    printf '%s\n' '[Desktop Entry]' '#Exec=omarchy-launch-webapp https://example.org' \
+      'X-Exec=xdg-terminal-exec --app-id=TUI.tile -e top' 'Exec=native' >"$apps/native.desktop"
+    bash "$ROOT/bin/omarchy-$kind-remove-all" >/dev/null
+    [[ -f $apps/native.desktop ]] || fail "$kind bulk removal ignores comments and vendor keys"
+  done
+)
+
 tmp_dir=$(mktemp -d)
 trap 'rm -rf "$tmp_dir"' EXIT
 mkdir -p "$tmp_dir/bin" "$tmp_dir/home"
