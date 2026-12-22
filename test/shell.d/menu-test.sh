@@ -4,6 +4,18 @@ set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
+(
+  work=$(mktemp -d)
+  trap 'rm -rf "$work"' EXIT
+  cd "$work"
+  mkdir -- -photos
+  touch ./-photos/sky.png
+  omarchy-menu-select() { cat; }
+  export -f omarchy-menu-select
+  [[ $(bash "$ROOT/bin/omarchy-menu-file" Pick -photos png) == "./-photos/sky.png" ]] ||
+    fail "menu-file treats a leading dash as part of the search path"
+)
+
 run_node_test <<'JS'
 const fs = require('fs')
 const menu = requireFromRoot('shell/plugins/menu/MenuModel.js')
