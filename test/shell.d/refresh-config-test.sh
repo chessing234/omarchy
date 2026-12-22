@@ -39,6 +39,16 @@ grep -Fq 'Not a shipped user config: hypr/missing.lua' "$tmpdir/err" ||
 
 pass "refresh-config validates against OMARCHY_PATH/config"
 
+
+(
+  dir=$(mktemp -d)
+  trap 'rm -rf "$dir"' EXIT
+  mkdir -p "$dir/config" "$dir/.config/app.conf"
+  touch "$dir/config/app.conf"
+  if HOME="$dir" OMARCHY_PATH="$dir" bash "$ROOT/bin/omarchy-refresh-config" app.conf 2>/dev/null; then
+    fail "refresh-config rejects a directory at the destination"
+  fi
+)
 # Both sides of a traversal have to exist for the escape to be live: without a
 # mirrored source the pre-existing "Not a shipped user config" check rejects it
 # anyway, and the test passes with the guard deleted.
