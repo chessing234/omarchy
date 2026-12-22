@@ -4,6 +4,14 @@ set -euo pipefail
 
 source "$(dirname "${BASH_SOURCE[0]}")/base-test.sh"
 
+(
+  HOME=$(mktemp -d)
+  trap 'rm -rf "$HOME"' EXIT
+  if bash "$ROOT/bin/omarchy-done" mark "" 2>/dev/null; then
+    fail "done mark rejects an empty marker name"
+  fi
+)
+
 work_dir=$(mktemp -d)
 trap 'rm -rf "$work_dir"' EXIT
 
