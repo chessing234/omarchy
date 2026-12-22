@@ -2,6 +2,18 @@
 
 source "$(dirname "${BASH_SOURCE[0]}")/base-test.sh"
 
+(
+  omarchy-refresh-config() { return 1; }
+  omarchy-restart-tmux() { :; }
+  omarchy-restart-herdr() { :; }
+  export -f omarchy-refresh-config omarchy-restart-tmux omarchy-restart-herdr
+  for app in tmux herdr; do
+    if bash "$ROOT/bin/omarchy-refresh-$app"; then
+      fail "refresh-$app reports config refresh failure"
+    fi
+  done
+)
+
 tmpdir=$(mktemp -d)
 trap 'rm -rf "$tmpdir"' EXIT
 
