@@ -61,9 +61,8 @@ if [[ $action == "mute-toggle" ]]; then
   if ((now - last < 250)); then
     exit 0
   fi
+  pactl set-sink-mute "$sink" toggle || exit 1
   printf '%s\n' "$now" >"$debounce_file"
-
-  pactl set-sink-mute "$sink" toggle
   read_volume || percent=0
   if volume_muted || ((${percent:-0} == 0)); then
     icon="volume-muted"

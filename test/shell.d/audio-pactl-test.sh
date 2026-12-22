@@ -174,6 +174,19 @@ grep -qx 'C pactl list sink-inputs' "$CALLS" ||
   fail 'audio-tuning app_streams reads sink-inputs in the C locale' "$(calls)"
 pass 'audio-tuning app_streams reads sink-inputs in the C locale'
 
+
+(
+  export XDG_RUNTIME_DIR="$work"
+  rm -f "$work/omarchy-audio-output-volume-mute-toggle.last"
+  omarchy-audio-output-sink() { echo speakers; }
+  pactl() { return 1; }
+  omarchy-osd() { :; }
+  export -f omarchy-audio-output-sink pactl omarchy-osd
+  if bash "$ROOT/bin/omarchy-audio-output-volume" mute-toggle; then
+    fail "mute-toggle reports a rejected write"
+  fi
+  [[ ! -e $work/omarchy-audio-output-volume-mute-toggle.last ]] || fail "failed mute does not debounce a retry"
+)
 # --- omarchy-audio-input-mute ---
 
 rm -f "$MIC_STATE"
