@@ -66,7 +66,8 @@ function parseGeocodingResults(raw) {
     var out = []
     for (var i = 0; i < results.length; i++) {
       var r = results[i]
-      if (!r || !r.name || r.latitude === undefined || r.longitude === undefined) continue
+      if (!r || !r.name || typeof r.latitude !== "number" || typeof r.longitude !== "number") continue
+      if (Math.abs(r.latitude) > 90 || Math.abs(r.longitude) > 180) continue
       var region = [r.admin1, r.country].filter(function(part) { return !!part }).join(", ")
       out.push({
         name: String(r.name),
