@@ -538,6 +538,7 @@ Panel {
           context: model.ctx != null ? model.ctx : recipe.context,
           memory_gib: recipe.memory_gib,
           ram_gib: recipe.ram_gib,
+          memory_kind: recipe.memory_kind,
           peak_gpu_gib: recipe.peak_gpu_gib,
           best: recipe.best === true
         }
@@ -589,7 +590,7 @@ Panel {
                         host: line.localModel.host, facts: line.localModel,
                         best: line.localModel.host === "" && line.localModel.best === true,
                         shortfall: memoryShort(line.localModel.target, line.localModel.ram_gib != null ? line.localModel.ram_gib : line.localModel.memory_gib, model),
-                        vramWarning: line.localModel.host !== "" ? null : vramTight(line.localModel.target, line.localModel.peak_gpu_gib != null ? line.localModel.peak_gpu_gib : line.localModel.memory_gib, model) })
+                        vramWarning: line.localModel.host !== "" ? null : vramTight(line.localModel.target, vramPeakGib(line.localModel), model) })
     }
     lines.filter(function(line) { return line.localModel.host !== "" }).forEach(function(line) { offerLine(offers, line) })
     var network = localModelsService ? localModelsService.networkModels || {} : {}
@@ -609,7 +610,7 @@ Panel {
       localOffers.push({ target: String(recipes[r].id), name: recipes[r].name || String(recipes[r].id), vendor: recipes[r].vendor || "local",
                          host: "", facts: recipes[r], recipe: recipes[r], best: recipes[r].best === true,
                          shortfall: memoryShort(String(recipes[r].id), recipes[r].ram_gib != null ? recipes[r].ram_gib : recipes[r].memory_gib, null),
-                         vramWarning: vramTight(String(recipes[r].id), recipes[r].peak_gpu_gib != null ? recipes[r].peak_gpu_gib : recipes[r].memory_gib, null) })
+                         vramWarning: vramTight(String(recipes[r].id), vramPeakGib(recipes[r]), null) })
     offers = offers.concat(sortLocalOffers(localOffers))
     var link = localModelsService && localModelsService.localModel ? localModelsService.localModel.link : null
     if (link && link.state === "available")
@@ -646,6 +647,13 @@ Panel {
   // when checking whether a discrete NVIDIA card has room for a local model's
   // peak GPU usage.
   readonly property real vramDesktopReserveGib: 2.0
+
+  // Expected discrete-GPU peak usage in GiB; -1 for CPU/RAM-only or unified
+  // recipes so they are never checked against discrete NVIDIA VRAM.
+  function vramPeakGib(source) {
+    if (!source || source.memory_kind !== "vram") return -1
+    return source.peak_gpu_gib != null ? source.peak_gpu_gib : source.memory_gib
+  }
 
   // Warns (without blocking) when free VRAM minus desktop overhead is below
   // the model's expected peak GPU usage, so runtime growth won't silently
@@ -2064,6 +2072,12 @@ Panel {
     // freed since lets it start, so it's judged again.
     if (Object.keys(localModels).some(function(id) { return localModels[id].fits === false }))
       Util.execArgv(["omarchy-models", "status", "--write"])
+    if (localModelsService && localModelLines.some(function(line) {
+      if (line.localModel.host !== "" || line.localModel.memory_kind !== "vram") return false
+      var state = localModelState(line.localModel)
+      return !!state && (state.unit === "inactive" || state.unit === "failed")
+    }))
+      localModelsService.readFreeMemory()
     Qt.callLater(function() { if (root.openFocusItem) root.openFocusItem.forceActiveFocus() })
   }
 
@@ -3080,6 +3094,9 @@ Panel {
     readonly property var local: provider ? (provider.localModel || null) : null
     readonly property var localState: local ? root.localModelState(local) : null
     readonly property var localActions: root.localLineActions(provider)
+    readonly property var vramWarning: local && local.host === "" && !root.localStartBlocked(localState)
+      ? root.vramTight(local.target, root.vramPeakGib(local), localState)
+      : null
     // Stopped, it steps back, so the one running stands out.
     readonly property bool resting: !!localState && ["active", "activating", "installing"].indexOf(localState.unit) < 0
     // An update has one bar of its own from the press to the end, through
@@ -3537,12 +3554,15 @@ Panel {
       visible: !!section.local && text !== "" && !(section.localMeter && section.localMeter.downloading === true)
       width: parent.width
       textFormat: Text.PlainText
-      text: section.local ? [section.local.host, root.ownModelFacts(section.local)].filter(function(part) { return part !== "" }).join(" · ") : ""
-      color: root.dim
-      opacity: section.resting ? 0.6 : 1
+      text: !section.local ? ""
+        : section.vramWarning ? root.vramTightText(section.vramWarning)
+        : [section.local.host, root.ownModelFacts(section.local)].filter(function(part) { return part !== "" }).join(" · ")
+      color: section.vramWarning ? root.urgent : root.dim
+      opacity: section.vramWarning ? 1 : (section.resting ? 0.6 : 1)
       font.family: root.fontFamily
       font.pixelSize: Style.font.caption
-      elide: Text.ElideRight
+      wrapMode: section.vramWarning ? Text.Wrap : Text.NoWrap
+      elide: section.vramWarning ? Text.ElideNone : Text.ElideRight
     }
 
     // A model on this machine at work: its download, load, stop, update or

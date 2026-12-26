@@ -422,9 +422,20 @@ Item {
   property real vramFreeGib: -1
   property real vramTotalGib: -1
 
+  function hasVramRecipes(recipes) {
+    return Array.isArray(recipes) && recipes.some(function(recipe) {
+      return recipe && recipe.memory_kind === "vram"
+    })
+  }
+
   function readFreeMemory() {
     meminfoFile.reload()
-    if (!nvidiaVramProcess.running) nvidiaVramProcess.running = true
+    if (hasVramRecipes(localRecipes)) {
+      if (!nvidiaVramProcess.running) nvidiaVramProcess.running = true
+    } else {
+      vramFreeGib = -1
+      vramTotalGib = -1
+    }
   }
 
   // With several cards, the one with the most free, so a warning means no card

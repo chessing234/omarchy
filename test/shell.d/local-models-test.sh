@@ -298,4 +298,16 @@ assertEqual(makeVramTight(15.0)('qwen4', 14.5, null).reserve, reserve, 'warning 
 assertEqual(makeVramTight(24.0)('qwen4', 14.5, null), null, 'no warning when free VRAM leaves comfortable headroom')
 assertEqual(makeVramTight(15.0, 'qwen4')('qwen4', 14.5, null), null, 'no warning while the model is already being set up')
 assertEqual(makeVramTight(15.0)('qwen4', 14.5, { unit: 'installing' }), null, 'no warning for an installing model')
+
+const vramPeakGib = new Function(panelQml.match(/function vramPeakGib\([^]*?\n  \}/)[0] + '\nreturn vramPeakGib')()
+assertEqual(vramPeakGib({ memory_kind: 'vram', memory_gib: 14.5 }), 14.5, 'vramPeakGib uses memory_gib for discrete-VRAM recipes')
+assertEqual(vramPeakGib({ memory_kind: 'vram', memory_gib: 14.5, peak_gpu_gib: 15.2 }), 15.2, 'vramPeakGib prefers peak_gpu_gib when present')
+assertEqual(vramPeakGib({ memory_kind: 'ram', memory_gib: 14.5 }), -1, 'vramPeakGib ignores RAM-backed recipes')
+assertEqual(vramPeakGib({ memory_gib: 14.5 }), -1, 'vramPeakGib ignores recipes without memory_kind === vram')
+
+const hasVramRecipes = new Function(modelsQml.match(/function hasVramRecipes\([^]*?\n  \}/)[0] + '\nreturn hasVramRecipes')()
+assertEqual(hasVramRecipes(null), false, 'null catalog does not probe nvidia-smi')
+assertEqual(hasVramRecipes([]), false, 'empty catalog does not probe nvidia-smi')
+assertEqual(hasVramRecipes([{ id: 'cpu', memory_kind: 'ram' }]), false, 'RAM-only catalog does not probe nvidia-smi')
+assertEqual(hasVramRecipes([{ id: 'gpu', memory_kind: 'vram' }]), true, 'discrete-VRAM catalog enables nvidia-smi probe')
 JS

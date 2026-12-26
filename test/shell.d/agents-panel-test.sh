@@ -329,24 +329,26 @@ assertDeepEqual(short('r', 42, null), { needs: 42, free: 18 }, 'a recipe needing
 assertEqual(short('r', 8, null), null, 'a recipe that fits can be set up')
 assertEqual(short('r', 42, { unit: 'installing' }), null, 'one already being set up goes on')
 const ownOffersBody = source.match(/readonly property var ownModelOffers: \{([\s\S]*?)\n  \}/)[1]
-const evalOffers = (localRecipes, memoryFreeGib) => new Function(
+const evalOffers = (localRecipes, memoryFreeGib, vramFreeGib = -1) => new Function(
   'localModelLines', 'usage', 'settingUpLocal', 'localModelsService', 'Commons', 'vramDesktopReserveGib',
-  fn('localSettingUp') + fn('localModelState') + fn('memoryShort') + fn('vramTight') + fn('sortLocalOffers') + '\n' + ownOffersBody
+  fn('localSettingUp') + fn('localModelState') + fn('memoryShort') + fn('vramPeakGib') + fn('vramTight') + fn('sortLocalOffers') + '\n' + ownOffersBody
 )(
   [],
   { localModelAdded: () => true },
   '',
-  { memoryFreeGib, vramFreeGib: -1, localRecipes, networkModels: {}, localModel: {} },
+  { memoryFreeGib, vramFreeGib, localRecipes, networkModels: {}, localModel: {} },
   { I18n: { t: k => k } },
   2
 )
 const discreteOffers = evalOffers([
-  { id: 'inkling-cuda', name: 'Inkling 2 Mini', kind: 'text', available: true, memory_gib: 23.3, ram_gib: 4, best: true },
-  { id: 'big-unified', name: 'Big Unified', kind: 'text', available: true, memory_gib: 41 }
-], 12)
+  { id: 'inkling-cuda', name: 'Inkling 2 Mini', kind: 'text', available: true, memory_gib: 23.3, ram_gib: 4, memory_kind: 'vram', best: true },
+  { id: 'big-unified', name: 'Big Unified', kind: 'text', available: true, memory_gib: 41, memory_kind: 'ram' }
+], 12, 24)
 assertEqual(discreteOffers[0].shortfall, null, 'a discrete-GPU recipe checks host ram_gib against free RAM')
 assertEqual(discreteOffers[0].facts.memory_gib, 23.3, 'a discrete-GPU offer keeps VRAM memory_gib for display')
+assertEqual(discreteOffers[0].vramWarning.needs, 23.3, 'a discrete-VRAM recipe warns when free VRAM headroom is tight')
 assertDeepEqual(discreteOffers[1].shortfall, { needs: 41, free: 12 }, 'a recipe without ram_gib falls back to memory_gib')
+assertEqual(discreteOffers[1].vramWarning, null, 'a RAM-backed recipe never triggers a discrete VRAM warning')
 const unavailable = new Function(fn('showLocalModelUnavailable') + '\nreturn showLocalModelUnavailable')()
 const tooBig = { kind: 'text', available: false }
 assertEqual(unavailable(0, [tooBig, { kind: 'image', available: true }], {}), true, 'an image recipe does not satisfy the local agent picker')
@@ -361,9 +363,10 @@ const builtDiscrete = build(
   { d: { recipe: 'd', kind: 'text', unit: 'inactive' } },
   [],
   {},
-  [{ id: 'd', memory_gib: 23.3, ram_gib: 4, best: true }]
+  [{ id: 'd', memory_gib: 23.3, ram_gib: 4, memory_kind: 'vram', best: true }]
 )
-assertDeepEqual([builtDiscrete[0].localModel.memory_gib, builtDiscrete[0].localModel.ram_gib], [23.3, 4], 'local model lines carry both memory_gib and ram_gib')
+assertDeepEqual([builtDiscrete[0].localModel.memory_gib, builtDiscrete[0].localModel.ram_gib, builtDiscrete[0].localModel.memory_kind], [23.3, 4, 'vram'], 'local model lines carry memory_gib, ram_gib, and memory_kind')
+assert(source.includes('root.vramTightText(section.vramWarning)'), 'stopped local models on the main agents panel show the VRAM warning')
 
 // Up and Down land on a line's last stop, so a model that isn't running
 // yet ends on Play, which Enter starts, rather than its mark.
