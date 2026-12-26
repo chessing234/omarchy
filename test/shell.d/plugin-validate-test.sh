@@ -125,7 +125,7 @@ mkdir -p "$upstream" "$(dirname "$installed")" "$fixture/bin"
 
 cat >"$fixture/bin/omarchy-shell" <<'STUB'
 #!/bin/bash
-exit 0
+touch "$HOME/reloaded"
 STUB
 chmod +x "$fixture/bin/omarchy-shell"
 
@@ -188,7 +188,23 @@ pass "an update validates the retained local manifest before removing a file"
 printf 'Item {}\n' >"$upstream/Custom.qml"
 printf 'Item { visible: false }\n' >"$upstream/Widget.qml"
 commit valid
+
+# Git can return success even when reapplying an autostash leaves conflicts.
+git -C "$installed" config merge.autostash true
+echo 'Item { width: 10 }' >"$installed/Widget.qml"
+if run_update >"$fixture/overlap.log" 2>&1; then
+  fail "plugin update accepted overlapping edits with autostash enabled"
+fi
+grep -qF "refusing update of 'acme.widget'" "$fixture/overlap.log" ||
+  fail "the update reaches the trial merge" "$(cat "$fixture/overlap.log")"
+[[ $(git -C "$installed" rev-parse HEAD) == "$base" && $(<"$installed/Widget.qml") == "Item { width: 10 }" && ! -e $test_home/reloaded ]] ||
+  fail "plugin update changed or reloaded the locally edited widget"
+pass "plugin update refuses overlapping edits even with autostash enabled"
+
+git -C "$installed" restore Widget.qml
+git -C "$installed" config --unset merge.autostash
 run_update >"$fixture/valid.log" 2>&1 || fail "plugin update accepts a valid fast-forward" "$(cat "$fixture/valid.log")"
+[[ -e $test_home/reloaded ]] || fail "the valid plugin update requests a reload"
 [[ $(git -C "$installed" rev-parse HEAD) == "$(git -C "$upstream" rev-parse HEAD)" ]] ||
   fail "the valid revision reaches the installed plugin"
 [[ $(git -C "$installed" show :notes) == staged && $(<"$installed/notes") == unstaged ]] ||
