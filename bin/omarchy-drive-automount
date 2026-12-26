@@ -129,8 +129,14 @@ scan_mtp_volumes() {
   done <<<"$output"$'\n'"end"
 
   for uri in "${candidates[@]}"; do
-    [[ -n ${mounted[$uri]:-} ]] && continue
+    [[ -n ${mounted[$uri]:-} || -n ${mtp_seen[$uri]:-} ]] && continue
     mount_mtp_volume "$uri" &
+  done
+
+  # Leave a phone the user unmounted alone until it is plugged in again.
+  mtp_seen=()
+  for uri in "${candidates[@]}"; do
+    mtp_seen[$uri]=1
   done
 }
 
@@ -138,11 +144,15 @@ watch_mtp_volumes() {
   command -v gio >/dev/null 2>&1 || return 0
 
   local line
-  setpriv --pdeathsig TERM gio mount -o 2>/dev/null | while IFS= read -r line; do
-    if [[ $line == "Volume added:"* ]]; then
-      scan_mtp_volumes
-    fi
-  done
+  local -A mtp_seen=()
+  setpriv --pdeathsig TERM gio mount -o 2>/dev/null | {
+    scan_mtp_volumes
+    while IFS= read -r line; do
+      if [[ $line == "Volume added:"* || $line == "Volume removed:"* ]]; then
+        scan_mtp_volumes
+      fi
+    done
+  }
 }
 
 # Subscribe before scanning so drives plugged in during startup are never missed.
@@ -163,7 +173,6 @@ if command -v gio >/dev/null 2>&1; then
 fi
 
 scan_existing
-scan_mtp_volumes
 
 while IFS= read -r line <&"${MONITOR[0]}"; do
   if [[ $line =~ InterfacesAdded\ \(objectpath\ \'(/org/freedesktop/UDisks2/block_devices/[^\']+)\' ]]; then
