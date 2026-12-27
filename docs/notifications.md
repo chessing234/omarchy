@@ -208,8 +208,7 @@ The buttons ride as the `omarchy-actions` hint (`[{"label", "argv"}]`, each argv
   used by the first-run toasts once their action has been clicked.
 - `omarchy-notification-time` / `-battery` — the hotkey notices: one-line
   low-urgency glyph toasts wrapping `date` and `omarchy-battery-status`.
-- `omarchy-notification-weather` — despite the name, not a sender: it toggles
-  the `omarchy.weather` shell panel.
+- `omarchy weather toggle` — toggles the `omarchy.weather` shell panel rather than sending a notification. The legacy `omarchy-notification-weather` executable and `omarchy notification weather` route still work for existing bindings.
 
 Keybindings live in `default/hypr/bindings/utilities.lua`: `Super+comma` variants map to the IPC methods `dismissOne`, `dismissAll`, `invokeLast`, `showHistory` (put the last few back on screen), `keyboard`, and the silencing toggle.
 
