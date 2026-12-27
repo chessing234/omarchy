@@ -36,6 +36,44 @@ if [[ ${OMARCHY_WINDOWS_TEST_NAMESPACE:-0} != 1 ]]; then
       fail "Windows VM on x86_64 keeps RTC drift correction"
   )
   pass "Windows VM writes architecture-specific RTC arguments for native guests"
+  (
+    storage_tmp=$(mktemp -d)
+    trap 'rm -rf "$storage_tmp"' EXIT
+    export OMARCHY_WINDOWS_DIR="$storage_tmp"
+    export PATH="$ROOT/bin:$PATH"
+    set -- help
+    source "$ROOT/bin/omarchy-windows-vm" >/dev/null
+    EXPECTED_STORAGE="$storage_tmp/storage"
+    mkdir "$EXPECTED_STORAGE"
+    assert_mounts_safe() { return 0; }
+    dc() { touch "$storage_tmp/started"; }
+    docker() {
+      case "$*" in
+        *State.Status*) printf '%s\n' "${vm_status:-exited}" ;;
+        *State.StartedAt*) printf 'now\n' ;;
+        logs*) printf 'windows started successfully\n' ;;
+      esac
+    }
+
+    printf "ISO" >"$EXPECTED_STORAGE/data.iso"
+    __priv_up || fail "fresh VM storage can start"
+    rm "$storage_tmp/started"
+    printf 'disk contents' >"$EXPECTED_STORAGE/data.img"
+    if __priv_up 2>/dev/null || [[ -e $storage_tmp/started ]]; then
+      fail "VM restart without a completion marker must not invoke compose"
+    fi
+    if __priv_up_wait 2>/dev/null || [[ -e $storage_tmp/started ]]; then
+      fail "VM launch without a completion marker must not invoke compose"
+    fi
+    [[ $(cat "$EXPECTED_STORAGE/data.img") == "disk contents" ]] || fail "VM disk was modified"
+    vm_status=running
+    __priv_up_wait || fail "already-running VM remains reachable"
+    [[ ! -e $storage_tmp/started ]] || fail "running VM should not be restarted"
+    vm_status=exited
+    touch "$EXPECTED_STORAGE/windows.boot"
+    __priv_up || fail "completed VM can restart"
+  )
+  pass "Windows VM will not restart an existing unmarked disk"
 fi
 
 # Bind mounts need CAP_SYS_ADMIN in a private mount namespace. Keep the

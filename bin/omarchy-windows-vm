@@ -910,7 +910,26 @@ assert_mounts_safe() {
   }
 }
 
-__priv_up() { assert_mounts_safe && dc up -d; }
+# dockurr/windows can treat a disk left without its completion marker as an
+# interrupted installation and silently delete it on the next start. A partial
+# install is indistinguishable from a completed guest after a hard power loss.
+# Refuse the destructive restart rather than guessing which case applies.
+assert_storage_restart_safe() (
+  local disk
+  [[ -f $EXPECTED_STORAGE/windows.boot && ! -L $EXPECTED_STORAGE/windows.boot ]] && return 0
+  shopt -s nocaseglob nullglob
+  for disk in "$EXPECTED_STORAGE"/data.*; do
+    [[ ${disk,,} == *.iso ]] && continue
+    if [[ -f $disk && -s $disk ]]; then
+      echo "Windows VM: refusing to start with an existing disk and no windows.boot marker." >&2
+      echo "The container may delete the disk. Back up the existing VM storage before attempting recovery." >&2
+      return 1
+    fi
+  done
+  return 0
+)
+
+__priv_up() { assert_mounts_safe && assert_storage_restart_safe && dc up -d; }
 
 __priv_down() { dc down; }
 
@@ -921,7 +940,7 @@ __priv_up_wait() {
   local status
   status=$(docker inspect --format='{{.State.Status}}' "$CONTAINER" 2>/dev/null)
   if [[ $status != "running" ]]; then
-    dc up -d || return 1
+    assert_storage_restart_safe && dc up -d || return 1
   fi
 
   # docker logs persists across restarts, so anchor the scan to the current
@@ -1376,7 +1395,8 @@ EOF
   echo "Installation is running in the background."
   echo "You can monitor progress at: http://127.0.0.1:8006"
   echo ""
-  echo "Once finished, launch 'Windows' via Super + Space"
+  echo "Once installation is finished, stop the VM cleanly before relying on its disk."
+  echo "Then launch 'Windows' via Super + Space"
   echo ""
   echo "To stop the VM: omarchy-windows-vm stop"
   echo ""
