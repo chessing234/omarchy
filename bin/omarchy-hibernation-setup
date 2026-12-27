@@ -200,6 +200,21 @@ fi
 
 SWAP_SUBVOLUME="/swap"
 
+# Keep the same 10 GiB of free root space the updater requires. On a small
+# disk, leaving room for updates matters more than optional hibernation.
+# Do not count an existing swapfile again on a retry.
+create_swap=false
+if ! sudo swaplabel "$SWAP_FILE" &>/dev/null; then
+  create_swap=true
+  MEM_TOTAL_KB=$(awk '/^MemTotal:/ {print $2}' /proc/meminfo)
+  AVAILABLE_KB=$(df --output=avail --block-size=1024 / | tail -n 1 | tr -d '[:space:]')
+  if [[ ! $MEM_TOTAL_KB =~ ^[0-9]+$ || ! $AVAILABLE_KB =~ ^[0-9]+$ ]] ||
+    (( AVAILABLE_KB < MEM_TOTAL_KB + 10 * 1024 * 1024 )); then
+    echo "Skipping hibernation setup (swapfile would leave less than 10 GiB free on the boot drive, or free space could not be determined)" >&2
+    exit 0
+  fi
+fi
+
 # Create btrfs subvolume for swap
 if ! sudo btrfs subvolume show "$SWAP_SUBVOLUME" &>/dev/null; then
   echo "Creating Btrfs subvolume"
@@ -208,10 +223,23 @@ if ! sudo btrfs subvolume show "$SWAP_SUBVOLUME" &>/dev/null; then
 fi
 
 # Create swapfile
-if ! sudo swaplabel "$SWAP_FILE" &>/dev/null; then
+if $create_swap; then
   echo "Creating swapfile in Btrfs subvolume"
-  MEM_TOTAL_KB="$(awk '/MemTotal/ {print $2}' /proc/meminfo)k"
-  sudo btrfs filesystem mkswapfile -s "$MEM_TOTAL_KB" "$SWAP_FILE"
+  # A failed allocation must not create an fstab row or resume configuration.
+  # Remove only a failed allocation from this run, not a pre-existing file.
+  new_swap=false
+  [[ -e $SWAP_FILE || -L $SWAP_FILE ]] || new_swap=true
+  if ! sudo btrfs filesystem mkswapfile -s "${MEM_TOTAL_KB}k" "$SWAP_FILE"; then
+    if $new_swap; then
+      sudo rm -f -- "$SWAP_FILE" || exit 1
+    fi
+    echo "Could not create the hibernation swapfile; no resume configuration was changed" >&2
+    if $NO_REBUILD; then
+      exit 0
+    else
+      exit 1
+    fi
+  fi
 fi
 
 # Add swapfile to fstab

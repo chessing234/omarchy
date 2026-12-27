@@ -14,6 +14,7 @@ mkdir -p "$rtmp/bin" "$rtmp/sys" "$rtmp/sleep"
 sed -e "s|/sys/power/|$rtmp/sys/|g" \
   -e "s|/etc/mkinitcpio.conf.d|$rtmp/mkinitcpio.conf.d|g" \
   -e "s|/etc/fstab|$rtmp/fstab|g" \
+  -e "s|/proc/meminfo|$rtmp/meminfo|g" \
   -e "s|/swap/swapfile|$rtmp/swapfile|g" \
   -e "s|/usr/lib/systemd/system-sleep|$rtmp/sleep|g" \
   -e "s|/etc/systemd/system|$rtmp/systemd|g" \
@@ -24,10 +25,25 @@ for command in omarchy-hw-aarch64-apple omarchy-hw-aarch64 omarchy-sleep-disable
   printf '#!/bin/bash\nexit 1\n' >"$rtmp/bin/$command"
 done
 printf '#!/bin/bash\necho limine\n' >"$rtmp/bin/omarchy-boot-backend"
-printf '#!/bin/bash\nexit 0\n' >"$rtmp/bin/swaplabel"
+printf '#!/bin/bash\n[[ -e $SWAP_FILE_PATH ]]\n' >"$rtmp/bin/swaplabel"
+cat >"$rtmp/bin/df" <<'SH'
+#!/bin/bash
+printf 'Avail\n%s\n' "${AVAILABLE_KB:-50000000}"
+SH
+printf 'MemTotal: 40000000 kB\n' >"$rtmp/meminfo"
 printf '#!/bin/bash\necho "$*" >>"${SYSTEMCTL_LOG:-/dev/null}"\n' >"$rtmp/bin/systemctl"
 printf '#!/bin/bash\n[[ $1 == --show ]] && echo "$SWAP_FILE_PATH"\nexit 0\n' >"$rtmp/bin/swapon"
-printf '#!/bin/bash\nif [[ $1 == inspect-internal ]]; then [[ ${LOOKUP:-} == fail ]] && exit 1; echo 4242; fi\nexit 0\n' >"$rtmp/bin/btrfs"
+cat >"$rtmp/bin/btrfs" <<'SH'
+#!/bin/bash
+if [[ $1 == inspect-internal ]]; then
+  [[ ${LOOKUP:-} == fail ]] && exit 1
+  echo 4242
+elif [[ $1 == filesystem && $2 == mkswapfile ]]; then
+  touch "${@: -1}"
+  [[ ${ALLOCATE_FAIL:-} != yes ]] || exit 1
+fi
+exit 0
+SH
 printf '#!/bin/bash\n[[ $2 == SOURCE ]] && echo "$SWAP_SOURCE"\n[[ $2 == UUID ]] && echo "$SWAP_UUID"\nexit 0\n' >"$rtmp/bin/findmnt"
 
 # Root ownership is not the test's to give.
@@ -98,6 +114,27 @@ SWAP_SOURCE="/dev/nvme0n1p2[/@]" setup --force || fail "unavailable hibernation 
   ! -e $drop_in && ! -e $rtmp/mkinitcpio.conf.d && ! -s $rtmp/rebuilds ]] ||
   fail "an unavailable kernel state is reported before fresh setup changes anything" "$(<"$rtmp/out")"
 pass "an unavailable kernel state is reported before fresh setup changes anything"
+
+# A large RAM-sized swapfile must leave enough space for the next update.
+# Both insufficient space and a failed allocation leave no fstab or resume
+# configuration on an unattended install, and permit retry.
+machine
+rm -f "$rtmp/swapfile"
+AVAILABLE_KB=41000000 SWAP_SOURCE="/dev/nvme0n1p2[/@]" setup --force --no-rebuild ||
+  fail "low-space hibernation setup is optional" "$(<"$rtmp/out")"
+[[ ! -e $rtmp/swapfile && ! -s $rtmp/fstab && ! -e $drop_in && ! -e $rtmp/mkinitcpio.conf.d ]] ||
+  fail "low-space setup changes nothing" "$(<"$rtmp/out")"
+pass "hibernation skips if swap would leave less than 10 GiB free"
+
+ALLOCATE_FAIL=yes AVAILABLE_KB=60000000 SWAP_SOURCE="/dev/nvme0n1p2[/@]" setup --force --no-rebuild ||
+  fail "allocation failure is nonfatal during install" "$(<"$rtmp/out")"
+[[ ! -e $rtmp/swapfile && ! -s $rtmp/fstab && ! -e $drop_in && ! -e $rtmp/mkinitcpio.conf.d ]] ||
+  fail "allocation failure cleans up and leaves no resume configuration" "$(<"$rtmp/out")"
+AVAILABLE_KB=60000000 SWAP_SOURCE="/dev/nvme0n1p2[/@]" setup --force --no-rebuild ||
+  fail "retry after allocation failure" "$(<"$rtmp/out")"
+[[ -e $rtmp/swapfile && $(<"$drop_in") == "$uuid_line" ]] ||
+  fail "setup succeeds when allocation recovers" "$(<"$rtmp/out")"
+pass "an allocation failure leaves setup retryable"
 
 # A pending resume repair still matters when the next boot uses another kernel.
 machine 'KERNEL_CMDLINE[default]+=" resume=/dev/nvme1n1p2 resume_offset=4242"'
