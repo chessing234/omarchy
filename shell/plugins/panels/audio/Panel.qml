@@ -187,7 +187,14 @@ Panel {
   readonly property real inputVolume: inputViaWpctl ? UntypedInput.volume : (source && source.audio ? source.audio.volume : 0)
   readonly property bool inputMuted: inputViaWpctl ? UntypedInput.muted : (source && source.audio ? source.audio.muted : false)
   readonly property var inputPeakNode: inputViaWpctl ? null : source
-  readonly property bool inputLevelShown: !!inputPeakNode
+  readonly property var inputCaptureLinks: opened && Pipewire.linkGroups
+    ? Model.inputCaptureLinks(inputPeakNode, Pipewire.linkGroups.values)
+    : []
+  // The monitor's own capture must not keep the meter running when a call ends.
+  readonly property bool inputLevelShown: opened && !!inputPeakNode && !inputMuted
+    && Model.hasExternalCapture(inputCaptureLinks, PwLinkState.Active, function(node) {
+      return AudioNodes.isShellLevelMeter(node.name) || root.platformHides(node)
+    })
 
   onRawAudioSinksChanged: if (rawAudioSinks.length > 0) cachedAudioSinks = rawAudioSinks
   onRawAudioSourcesChanged: if (rawAudioSources.length > 0) cachedAudioSources = rawAudioSources
@@ -697,10 +704,23 @@ Panel {
   PwObjectTracker { objects: root.candidateSources }
   PwObjectTracker { objects: root.audioStreams }
 
+  PwObjectTracker {
+    objects: {
+      var tracked = []
+      for (var i = 0; i < root.inputCaptureLinks.length; i++) {
+        var group = root.inputCaptureLinks[i]
+        if (!group) continue
+        tracked.push(group)
+        if (group.target) tracked.push(group.target)
+      }
+      return tracked
+    }
+  }
+
   PwNodePeakMonitor {
     id: inputPeakMonitor
     node: root.inputPeakNode
-    enabled: root.opened && !!root.inputPeakNode
+    enabled: root.inputLevelShown
   }
 
   Process {

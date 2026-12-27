@@ -183,6 +183,26 @@ for (const file of sources)
 
 const panel = read('shell/plugins/panels/audio/Panel.qml')
 {
+  const mic = { id: 10 }, otherMic = { id: 11 }
+  const enabled = panel.match(/id: inputPeakMonitor\s+node: root.inputPeakNode\s+enabled: (.*)/)[1]
+  assert(!new Function('root', 'return ' + enabled)({ opened: true, inputPeakNode: mic, inputLevelShown: false }), 'the real peak monitor binding leaves the idle microphone unopened')
+  const call = { name: 'call', isStream: true, isSink: false }
+  const meter = { ...call, name: 'quickshell-peak-monitor' }
+  const link = (source, target, state = 2) => ({ source, target, state })
+  const active = link(mic, call)
+  const paused = link(mic, call, 1)
+  const own = link(mic, meter)
+  const other = link(otherMic, call)
+  const hidden = link(mic, { ...call, name: 'platform-dsp' })
+  const skip = node => nodes.isShellLevelMeter(node.name) || node.name === 'platform-dsp'
+  const opened = groups => audio.hasExternalCapture(audio.inputCaptureLinks(mic, groups), 2, skip)
+  assert(!opened([]), 'opening the panel on an idle mic does not start a capture meter')
+  assert(!opened([paused, other, hidden, own]), 'only an active non-shell capture from the selected mic starts the meter')
+  assert(opened([active, own]), 'an existing call allows the panel meter')
+  assert(!opened([own]), 'the meter stops when the call disconnects even if its own link remains active')
+  assert(!opened([link(mic, null), link(mic, { ...call, name: '' }), null]), 'incomplete link or stream discovery cannot start capture')
+}
+{
   const body = panel.match(/function outputIcon\(volume\) \{([\s\S]*?)\n  \}/)[1]
   const outputIcon = new Function('volume', 'outputVolume', 'outputMuted', 'volumeSink', 'Model', 'PulseAudio', body)
   const sink = { ...analog, audio: {} }

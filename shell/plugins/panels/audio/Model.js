@@ -8,6 +8,30 @@ function isPlaybackStream(node) {
     || mediaClass.indexOf("Output") !== -1
 }
 
+// Global link groups report the source used by each stream. The input meter
+// must follow an app's existing capture, not become a capture client itself.
+function inputCaptureLinks(source, groups) {
+  if (!source || source.id === undefined || !groups) return []
+  var links = []
+  for (var i = 0; i < groups.length; i++) {
+    var group = groups[i]
+    if (group && group.source && group.source.id === source.id)
+      links.push(group)
+  }
+  return links
+}
+
+function hasExternalCapture(links, activeState, skipNode) {
+  for (var i = 0; i < links.length; i++) {
+    var group = links[i]
+    if (!group || group.state !== activeState) continue
+    var stream = group.target
+    if (!stream || !stream.isStream || stream.isSink !== false || !stream.name || skipNode(stream)) continue
+    return true
+  }
+  return false
+}
+
 function isAudioSource(node) {
   if (!node) return false
   if (node.audio) return true
@@ -332,6 +356,8 @@ if (typeof module !== "undefined") {
   module.exports = {
     isPlaybackStream: isPlaybackStream,
     isAudioSource: isAudioSource,
+    inputCaptureLinks: inputCaptureLinks,
+    hasExternalCapture: hasExternalCapture,
     nodeRow: nodeRow,
     rowSnapshot: rowSnapshot,
     outputVolumeName: outputVolumeName,
