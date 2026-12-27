@@ -57,6 +57,32 @@ assertEqual(
 const recovered = battery.shouldWarnLowBattery({ isPresent: true, percentage: 0.11, state: charging }, discharging, 10, true)
 assertEqual(recovered.notifiedLowBattery, false, 'battery re-arms after recovering above the threshold')
 
+// A false Charging state must not suppress a warning during a sustained
+// fall. A one-point gauge wobble is not enough to infer discharge.
+assert(battery.shouldWarnLowBattery({ isPresent: true, percentage: 0.08, state: charging }, discharging, 10, false, true).notify,
+  'battery detects a continuing fall even if charging is reported')
+let trend = null
+warned = false
+warnings = 0
+for (const percentage of [0.81, 0.48, 0.1, 0.08, 0.0]) {
+  const device = { isPresent: true, percentage, state: charging }
+  trend = battery.batteryWarningTrend(device, trend)
+  const result = battery.shouldWarnLowBattery(device, discharging, 10, warned, trend.falling)
+  warned = result.notifiedLowBattery
+  warnings += Number(result.notify)
+}
+assertEqual(warnings, 1, 'battery warns even when sustained discharge is misreported as charging')
+assert(!battery.shouldWarnLowBattery({ isPresent: true, percentage: 0.09, state: charging }, discharging, 10, false, battery.batteryWarningTrend({ isPresent: true, percentage: 0.09 }, { level: 10, reference: 10 }).falling).notify,
+  'battery ignores a single percentage point of gauge jitter while charging')
+assertDeepEqual(battery.batteryWarningTrend(null, { level: 9, reference: 10 }), { level: -1, reference: -1, falling: false }, 'missing battery discards old trend')
+assertDeepEqual(battery.batteryWarningTrend({ isPresent: true, percentage: 0.12 }, { level: 10, reference: 80 }), { level: 12, reference: 12, falling: false }, 'battery reference resets on charging recovery')
+assertDeepEqual(battery.batteryWarningTrend({ isPresent: true, percentage: 0.08 }, { level: -1, reference: -1 }), { level: 8, reference: 8, falling: false }, 'a new battery starts with no fall')
+assert(!battery.shouldWarnLowBattery({ isPresent: true, percentage: 0.08, state: charging }, discharging, 10, false, false).notify,
+  'battery does not infer a fall from a first charging reading')
+const transientZero = battery.batteryWarningTrend({ isPresent: true, percentage: 0 }, { level: 80, reference: 80 })
+assert(!transientZero.falling, 'battery does not infer discharge from a single zero reading')
+assert(battery.batteryWarningTrend({ isPresent: true, percentage: 0 }, transientZero).falling, 'battery recognizes a confirmed zero reading following a fall')
+
 const reply = profile => JSON.stringify({ type: 's', data: profile })
 assertEqual(battery.parseActiveProfile(reply('power-saver')), 'power-saver', 'battery parses the busctl profile reply')
 assertEqual(battery.parseActiveProfile(''), '', 'battery reads a missing daemon as no profile')

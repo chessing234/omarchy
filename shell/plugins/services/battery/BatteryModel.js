@@ -9,11 +9,25 @@ function isDischarging(device, dischargingState) {
   return !!(device && device.isPresent && device.state === dischargingState)
 }
 
-function shouldWarnLowBattery(device, dischargingState, threshold, alreadyNotified) {
+// A faulty charger/driver can leave the state stuck at Charging while the
+// charge level falls. Retain the highest level in a falling/flat run,
+// starting over on recovery or disappearance. Requiring a two-point drop
+// avoids a warning from a single rounding wobble.
+function batteryWarningTrend(device, previous) {
+  var level = batteryPercentage(device)
+  var reference = !previous || previous.level < 0 || level < 0 || level > previous.level
+    ? level : previous.reference
+  // A transient 0% reading also looks like a large drop. Require a second
+  // sample at 0 before overriding a reported non-discharging state.
+  var falling = reference - level >= 2 && (level > 0 || (previous && previous.level === 0))
+  return { level: level, reference: reference, falling: !!falling }
+}
+
+function shouldWarnLowBattery(device, dischargingState, threshold, alreadyNotified, falling) {
   var level = batteryPercentage(device)
   if (level < 0) return { level: level, notify: false, notifiedLowBattery: !!alreadyNotified }
 
-  var low = isDischarging(device, dischargingState) && level <= threshold
+  var low = level <= threshold && (isDischarging(device, dischargingState) || falling === true)
   return {
     level: level,
     notify: low && !alreadyNotified,
@@ -115,6 +129,7 @@ if (typeof module !== "undefined") {
     batteryPercentage: batteryPercentage,
     isDischarging: isDischarging,
     shouldWarnLowBattery: shouldWarnLowBattery,
+    batteryWarningTrend: batteryWarningTrend,
     parseActiveProfile: parseActiveProfile,
     profileAfterRead: profileAfterRead,
     shouldRearmChargeLimit: shouldRearmChargeLimit,

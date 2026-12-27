@@ -23,6 +23,7 @@ Item {
   property int powerProfileReadSignals: 0
   property int chargeLimitSignals: 0
   property bool lastOnBattery: UPower.onBattery
+  property var warningTrend: null
 
   readonly property string stateDir: {
     var stateHome = Quickshell.env("XDG_STATE_HOME")
@@ -95,7 +96,8 @@ Item {
   }
 
   function checkBattery() {
-    var state = BatteryModel.shouldWarnLowBattery(UPower.displayDevice, UPowerDeviceState.Discharging, batteryThreshold, persisted.notifiedLowBattery)
+    warningTrend = BatteryModel.batteryWarningTrend(UPower.displayDevice, warningTrend)
+    var state = BatteryModel.shouldWarnLowBattery(UPower.displayDevice, UPowerDeviceState.Discharging, batteryThreshold, persisted.notifiedLowBattery, warningTrend.falling)
     persisted.notifiedLowBattery = state.notifiedLowBattery
     if (state.notify) sendLowBatteryWarning(state.level)
   }
@@ -249,6 +251,7 @@ Item {
   Connections {
     target: UPower.displayDevice
     function onStateChanged() { root.checkTopUpOnceRearm() }
+    function onIsPresentChanged() { root.warningTrend = null }
     function onPercentageChanged() {
       root.checkTopUpOnceRearm()
       root.recordUsage(false)
