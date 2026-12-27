@@ -97,3 +97,18 @@
 .search-result-file-title {
   color: var(--interactive-accent);
 }
+
+/* Data Files Editor has its own CodeMirror 6 theme, outside the Markdown editor. */
+.datafile-source-view.mod-cm6 .cm-selectionLayer .cm-selectionBackground {
+  background-color: var(--text-selection) !important;
+}
+
+.datafile-source-view.mod-cm6 .cm-content ::selection {
+  background-color: transparent !important;
+  color: var(--text-normal) !important;
+}
+
+.datafile-source-view.mod-cm6 .cm-activeLine,
+.datafile-source-view.mod-cm6 .cm-gutterElement.cm-activeLineGutter {
+  background-color: {{ lighter_background }} !important;
+}
